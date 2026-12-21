@@ -58,6 +58,12 @@ import { fetchRange, type SnapshotResponse } from "@/lib/api"
 import { boxUsed, displayCeiling, orderedBoxes } from "@/lib/boxes"
 import { isFamilyCard, statementShare } from "@/lib/card-share"
 import {
+  isMotherElectricityItem,
+  readCardSplit,
+  sisterShortName,
+  type CardSplitView,
+} from "@/lib/card-split"
+import {
   cardMonthTotals,
   chargesInMonth,
   parcelParts,
@@ -84,14 +90,23 @@ const chartConfig = {
   ceiling: { label: "Teto", color: "var(--chart-2)" },
 } satisfies ChartConfig
 
-function parcelText(item: Installment) {
+function parcelText(item: {
+  index?: number
+  count?: number
+  installment?: unknown
+  remaining?: number
+}) {
   const parts = parcelParts(item)
   if (parts) return `${parts.index}/${parts.count}`
   if (item.remaining != null) return `${item.remaining}x`
   return null
 }
 
-function isLastParcel(item: Installment) {
+function isLastParcel(item: {
+  index?: number
+  count?: number
+  installment?: unknown
+}) {
   const parts = parcelParts(item)
   return parts != null && parts.index === parts.count
 }
@@ -462,6 +477,191 @@ function AuthorshipShare({
   )
 }
 
+function SplitBar({
+  parts,
+  total,
+  label,
+}: {
+  parts: { key: string; amount: number; swatch: string }[]
+  total: number
+  label: string
+}) {
+  const width = total > 0 ? total : 1
+  const visible = parts.filter((part) => part.amount > 0)
+  if (visible.length === 0) return null
+  return (
+    <div
+      className="flex h-2 overflow-hidden rounded-full bg-muted"
+      role="img"
+      aria-label={label}
+    >
+      {visible.map((part) => (
+        <div
+          key={part.key}
+          className={part.swatch}
+          style={{ width: `${(part.amount / width) * 100}%` }}
+        />
+      ))}
+    </div>
+  )
+}
+
+function C6SplitShare({ split }: { split: CardSplitView }) {
+  const sister = sisterShortName(split.sisterName)
+  const billParts = [
+    { key: "own", amount: split.own, swatch: "bg-chart-2" },
+    { key: "shared", amount: split.sharedTotal, swatch: "bg-chart-4" },
+  ]
+  const halfParts = [
+    { key: "mine-half", amount: split.sharedHalf, swatch: "bg-chart-3" },
+    { key: "sister-half", amount: split.sharedHalf, swatch: "bg-foreground/25" },
+  ]
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md bg-background p-2">
+      <div className="flex flex-col gap-2">
+        <SplitBar
+          parts={billParts}
+          total={split.total}
+          label={`Fatura: só minha autoria ${formatBRL(split.own)}, meio a meio ${formatBRL(split.sharedTotal)}`}
+        />
+        <ul className="flex flex-col gap-1 text-sm" aria-label="Composição da fatura C6">
+          <li className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-chart-2" />
+              Só minha autoria
+            </span>
+            <span className="tabular-nums">{formatBRL(split.own)}</span>
+          </li>
+          <li className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-chart-4" />
+              Meio a meio
+            </span>
+            <span className="tabular-nums">{formatBRL(split.sharedTotal)}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <SplitBar
+          parts={halfParts}
+          total={split.sharedTotal}
+          label={`Meio a meio: 50% seu ${formatBRL(split.sharedHalf)}, 50% ${sister} ${formatBRL(split.sharedHalf)}`}
+        />
+        <ul className="flex flex-col gap-1 text-sm" aria-label="Rateio do meio a meio">
+          <li className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-chart-3" />
+              50% seu
+            </span>
+            <span className="tabular-nums">{formatBRL(split.sharedHalf)}</span>
+          </li>
+          <li className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-foreground/25" />
+              50% {sister}
+            </span>
+            <span className="tabular-nums">{formatBRL(split.sharedHalf)}</span>
+          </li>
+          {split.motherHelp > 0 ? (
+            <li className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-primary" />
+                Luz da mãe
+              </span>
+              <span className="tabular-nums">{formatBRL(split.motherHelp)}</span>
+            </li>
+          ) : null}
+        </ul>
+        {split.motherHelp > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            A ajuda da luz da mãe sai dos 50% da {sister} e entra na sua parte.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2 border-t pt-2">
+        <p className="font-medium">Fechamento</p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-sm">Parte da {sister}</p>
+            <p className="text-xs text-muted-foreground">
+              {formatBRL(split.sharedHalf)}
+              {split.motherHelp > 0 ? ` − ${formatBRL(split.motherHelp)}` : ""}
+            </p>
+          </div>
+          <p className="font-medium tabular-nums">{formatBRL(split.sisterShare)}</p>
+        </div>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-sm">Sua parte</p>
+            <p className="text-xs text-muted-foreground">
+              {formatBRL(split.own)} + {formatBRL(split.sharedHalf)}
+              {split.motherHelp > 0 ? ` + ${formatBRL(split.motherHelp)}` : ""}
+            </p>
+          </div>
+          <p className="font-medium tabular-nums">{formatBRL(split.laercioTotal)}</p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Conferência: {formatBRL(split.laercioTotal)} + {formatBRL(split.sisterShare)}{" "}
+          = {formatBRL(split.total)}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function ChargeRow({
+  item,
+}: {
+  item: {
+    description?: string
+    amount: number
+    index?: number
+    count?: number
+    installment?: unknown
+    remaining?: number
+  }
+}) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+      <span>
+        {item.description ?? "Parcela"}
+        {parcelText(item) ? (
+          <>
+            {" "}
+            <span className="font-medium">{parcelText(item)}</span>
+          </>
+        ) : null}
+        {isLastParcel(item) ? (
+          <>
+            {" "}
+            <Badge variant="success">última</Badge>
+          </>
+        ) : null}
+      </span>
+      <span className="tabular-nums">{formatBRL(item.amount)}</span>
+    </li>
+  )
+}
+
+function cardRecurring(card: Snapshot["cards"][number]) {
+  const value = (card as { recurring?: unknown }).recurring
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const row = item as { description?: unknown; amount?: unknown }
+    if (typeof row.amount !== "number" || !Number.isFinite(row.amount)) return []
+    return [
+      {
+        description: typeof row.description === "string" ? row.description : undefined,
+        amount: row.amount,
+      },
+    ]
+  })
+}
+
 function visibleInstallments(
   card: Snapshot["cards"][number],
   from: string,
@@ -471,10 +671,6 @@ function visibleInstallments(
     (item) => item.date == null || inRange(item.date, from, to),
   )
 }
-
-type Installment = NonNullable<
-  Snapshot["cards"][number]["installments_open"]
->[number]
 
 function percent(used: number, ceiling: number) {
   if (ceiling <= 0) return 0
@@ -882,47 +1078,118 @@ function Month({
             <>
               <CardForecast cards={snapshot.cards} month={snapshot.month} />
               <div className="grid gap-4 md:grid-cols-2">
-                {snapshot.cards.map((card) => (
-              <div key={card.name} className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-medium">{card.name}</p>
-                  <p>{formatBRL(card.statement ?? 0)}</p>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Fecha dia {card.closing_day ?? "—"} · vence dia{" "}
-                  {card.due_day ?? "—"}
-                </p>
-                {typeof card.limit === "number" ? (
-                  <p className="text-sm text-muted-foreground">
-                    Limite {formatBRL(card.limit)}
-                  </p>
-                ) : null}
-                <AuthorshipShare card={card} month={snapshot.month} />
-                {visibleInstallments(card, from, to).length ? (
-                  <ul className="flex flex-col gap-2 text-sm">
-                    {visibleInstallments(card, from, to).map((item, index) => (
-                      <li
-                        key={`${card.name}-${index}`}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span>{item.description ?? "Parcela"}</span>
-                          {parcelText(item) ? (
-                            <span className="font-medium">{parcelText(item)}</span>
+                {snapshot.cards.map((card) => {
+                  const split = isFamilyCard(card.name) ? readCardSplit(card) : null
+                  const installments = visibleInstallments(card, from, to)
+                  const ownItems = split
+                    ? [
+                        ...installments.filter(
+                          (item) => !isMotherElectricityItem(item.description),
+                        ),
+                        ...cardRecurring(card).filter(
+                          (item) => !isMotherElectricityItem(item.description),
+                        ),
+                      ]
+                    : installments
+                  return (
+                    <div
+                      key={card.name}
+                      className={cn(
+                        "flex flex-col gap-2 rounded-lg bg-muted/40 p-3",
+                        split ? "md:col-span-2" : "",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-medium">{card.name}</p>
+                          {split ? (
+                            <p className="text-xs text-muted-foreground">
+                              Total da fatura
+                            </p>
                           ) : null}
-                          {isLastParcel(item) ? (
-                            <Badge variant="success">última</Badge>
-                          ) : null}
-                        </span>
-                        <span>{formatBRL(item.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Sem parcelas abertas.</p>
-                )}
-              </div>
-            ))}
+                        </div>
+                        <p className="font-medium tabular-nums">
+                          {formatBRL(split?.total ?? card.statement ?? 0)}
+                        </p>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Fecha dia {card.closing_day ?? "—"} · vence dia{" "}
+                        {card.due_day ?? "—"}
+                      </p>
+                      {typeof card.limit === "number" ? (
+                        <p className="text-sm text-muted-foreground">
+                          Limite {formatBRL(card.limit)}
+                        </p>
+                      ) : null}
+                      {split ? (
+                        <C6SplitShare split={split} />
+                      ) : (
+                        <AuthorshipShare card={card} month={snapshot.month} />
+                      )}
+                      {split ? (
+                        <div className="flex flex-col gap-3">
+                          <div className="flex flex-col gap-2">
+                            <p className="text-sm font-medium">Só minha autoria</p>
+                            {ownItems.length ? (
+                              <ul className="flex flex-col gap-2 text-sm">
+                                {ownItems.map((item, index) => (
+                                  <ChargeRow
+                                    key={`${card.name}-own-${index}`}
+                                    item={item}
+                                  />
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">
+                                Nenhum item só seu nesta fatura.
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            <p className="text-sm font-medium">Meio a meio</p>
+                            {split.sharedItems.length ? (
+                              <ul className="flex flex-col gap-2 text-sm">
+                                {split.sharedItems.map((item, index) => (
+                                  <li
+                                    key={`${card.name}-shared-${index}`}
+                                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"
+                                  >
+                                    <span>
+                                      {item.description ??
+                                        (item.card
+                                          ? `Cartão ${item.card}`
+                                          : "Item compartilhado")}
+                                    </span>
+                                    <span className="tabular-nums">
+                                      {formatBRL(item.amount)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">
+                                Nenhum item no meio a meio.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ) : ownItems.length ? (
+                        <ul className="flex flex-col gap-2 text-sm">
+                          {ownItems.map((item, index) => (
+                            <ChargeRow
+                              key={`${card.name}-${index}`}
+                              item={item}
+                            />
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Sem parcelas abertas.
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </>
           )}

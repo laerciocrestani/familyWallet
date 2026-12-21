@@ -10,7 +10,7 @@
     "dev": "concurrently -k -n api,web -c cyan,magenta \"node --env-file=.env --experimental-strip-types --disable-warning=ExperimentalWarning --watch server/index.ts\" \"vite\"",
     "start": "NODE_ENV=production node --env-file=.env --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test server/app.test.ts src/lib/period.test.ts src/lib/cards.test.ts src/lib/card-share.test.ts src/lib/categories.test.ts src/lib/boxes.test.ts src/lib/box-items.test.ts",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test server/app.test.ts src/lib/period.test.ts src/lib/cards.test.ts src/lib/card-share.test.ts src/lib/card-split.test.ts src/lib/categories.test.ts src/lib/boxes.test.ts src/lib/box-items.test.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },
