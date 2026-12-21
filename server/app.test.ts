@@ -334,6 +334,78 @@ describe("snapshot API", () => {
     assert.equal(body.snapshot.boxes[0]?.ceiling, 11900)
   })
 
+  it("guarda statement_total e split do C6 e aceita cartão antigo sem split", async () => {
+    const api = app()
+    const headers = { ...auth(), "content-type": "application/json" }
+    const withSplit = sample("2026-12")
+    withSplit.cards = [
+      {
+        name: "C6 Black (7911 + 7014 + 3449)",
+        closing_day: 13,
+        due_day: 20,
+        statement: 3552.11,
+        statement_total: 4445.58,
+        split: {
+          total_statement: 4445.58,
+          laercio_own: 2458.64,
+          shared_total: 1986.94,
+          shared_half: 993.47,
+          mother_electricity_help: 100,
+          sister_name: "Daiane",
+          sister_share: 893.47,
+          laercio_total: 3552.11,
+          shared_items: [
+            { card: "7014", description: "Cartão Daiane (7014)", amount: 1902.64 },
+            { card: "7911", description: "Super Apolo (alimento)", amount: 43.4 },
+            { card: "3449", description: "Spotify", amount: 40.9 },
+          ],
+        },
+        installments_open: [
+          { description: "MAPFRE", amount: 205.73, index: 3, count: 7 },
+        ],
+      },
+    ]
+    const created = await api.request("/api/aurum/snapshot", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(withSplit),
+    })
+    assert.equal(created.status, 201)
+
+    const stored = await api.request("/api/aurum/snapshot?month=2026-12", {
+      headers: auth(),
+    })
+    assert.equal(stored.status, 200)
+    const body = (await stored.json()) as { snapshot: Snapshot }
+    const card = body.snapshot.cards[0]
+    assert.equal(card?.statement_total, 4445.58)
+    assert.equal(card?.split?.laercio_own, 2458.64)
+    assert.equal(card?.split?.sister_share, 893.47)
+    assert.equal(card?.split?.shared_items?.[2]?.description, "Spotify")
+
+    const old = sample("2026-11")
+    old.cards = [
+      {
+        name: "C6 virtual 7911",
+        closing_day: 13,
+        due_day: 20,
+        statement: 2600.79,
+      },
+    ]
+    const oldCreated = await api.request("/api/aurum/snapshot", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(old),
+    })
+    assert.equal(oldCreated.status, 201)
+    const oldStored = await api.request("/api/aurum/snapshot?month=2026-11", {
+      headers: auth(),
+    })
+    const oldBody = (await oldStored.json()) as { snapshot: Snapshot }
+    assert.equal(oldBody.snapshot.cards[0]?.statement, 2600.79)
+    assert.equal(oldBody.snapshot.cards[0]?.split, undefined)
+  })
+
   it("rejeita as_of fora do mês", async () => {
     const broken = sample()
     broken.as_of = "2026-10-31"

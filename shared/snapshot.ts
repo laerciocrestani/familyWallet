@@ -58,13 +58,33 @@ const installmentSchema = z.looseObject({
   remaining: z.number().int().nonnegative().optional(),
 })
 
+const sharedItemSchema = z.looseObject({
+  card: z.string().optional(),
+  description: z.string().optional(),
+  amount: money,
+})
+
+const cardSplitSchema = z.looseObject({
+  total_statement: money.optional(),
+  laercio_own: money.optional(),
+  shared_total: money.optional(),
+  shared_half: money.optional(),
+  mother_electricity_help: money.optional(),
+  sister_name: z.string().optional(),
+  sister_share: money.optional(),
+  laercio_total: money.optional(),
+  shared_items: z.array(sharedItemSchema).optional(),
+})
+
 const cardSchema = z.looseObject({
   name: z.string().min(1),
   closing_day: day.optional(),
   due_day: day.optional(),
   statement: money.optional(),
+  statement_total: money.optional(),
   limit: money.nullish(),
   installments_open: z.array(installmentSchema).optional(),
+  split: cardSplitSchema.optional(),
 })
 
 const transactionSchema = z.looseObject({

@@ -103,6 +103,8 @@ Quando o endereço estiver no ar, mande no chat do Aurum:
 
 `as_of` tem de cair dentro de `month`. Campos extras são guardados. Em cada parcela, `index` é a parcela atual e `count` é o total: a tela mostra `3/6`. Quando os dois são iguais, a parcela ganha a tag verde "última". A tela também lê `GET /api/aurum/snapshot?from=AAAA-MM-DD&to=AAAA-MM-DD` e devolve o último retrato de cada mês do intervalo.
 
+No cartão C6, o Aurum pode enviar `statement_total` e `split` (`laercio_own`, `shared_total`, `shared_half`, `mother_electricity_help`, `sister_name`, `sister_share`, `laercio_total`, `shared_items`). A tela só mostra esses números. Snapshot antigo sem `split` continua no rateio anterior.
+
 ```bash
 curl -s -X POST http://127.0.0.1:8788/api/aurum/snapshot \
   -H "Authorization: Bearer $AURUM_TOKEN" \
